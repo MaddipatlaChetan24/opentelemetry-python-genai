@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
@@ -222,9 +223,19 @@ def _content_block_part(block: Mapping[str, object]) -> MessagePart | None:
                 mime_type=None, modality=Modality.DOCUMENT, file_id=file_id
             )
         file_data = _str(file.get("file_data"))
-        if file_data is not None:
+        if not file_data:
+            return None
+        if file_data.startswith("data:"):
             return image_from_url(file_data, modality=Modality.DOCUMENT)
-        return None
+        decoded = decode_base64(file_data)
+        if decoded is None:
+            return None
+        filename = _str(file.get("filename"))
+        return BlobPart(
+            mime_type=mimetypes.guess_type(filename)[0] if filename else None,
+            modality=Modality.DOCUMENT,
+            content=decoded,
+        )
     _logger.debug("Unsupported CrewAI content block type %r", block_type)
     return None
 

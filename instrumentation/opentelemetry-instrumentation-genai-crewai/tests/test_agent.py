@@ -445,6 +445,47 @@ def test_kickoff_multimodal_messages(
     ]
 
 
+@pytest.mark.skipif(
+    Version(version("crewai")) < Version("1.15.18"),
+    reason="CrewAI < 1.15.18 rejects content-block kickoff messages",
+)
+@pytest.mark.usefixtures("instrument_crewai_with_content")
+def test_kickoff_records_plain_base64_file_as_a_blob(
+    span_exporter: InMemorySpanExporter,
+) -> None:
+    agent = _agent(ScriptedLLM(responses=["A report."]))
+
+    agent.kickoff(
+        [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "file",
+                        "file": {
+                            "filename": "report.pdf",
+                            "file_data": "JVBERi0=",
+                        },
+                    },
+                    {"type": "file", "file": {"file_data": "JVBERi0"}},
+                ],
+            }
+        ]
+    )
+
+    span = _only(span_exporter, "invoke_agent")
+    assert span.attributes is not None
+    (message,) = span.attributes[GenAI.GEN_AI_INPUT_MESSAGES]
+    assert list(message["parts"]) == [
+        {
+            "type": "blob",
+            "modality": "document",
+            "mime_type": "application/pdf",
+            "content": b"%PDF-",
+        }
+    ]
+
+
 @pytest.mark.usefixtures("instrument_crewai")
 def test_kickoff_inside_event_loop_is_one_span(
     span_exporter: InMemorySpanExporter,
